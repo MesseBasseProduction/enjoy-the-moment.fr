@@ -2,7 +2,7 @@ import { Color, Solver } from './js/FilterGenerator.js';
 import './bw.scss';
 
 
-const APP_VERSION = '1.2.1';
+const APP_VERSION = '1.3.0';
 const APP_NAME = 'enjoy-the-moment.fr';
 const DEBUG = false;
 
@@ -10,12 +10,13 @@ const DEBUG = false;
 class BW {
 
 
-  constructor() {
+  constructor(options) {
     this._lang = localStorage.getItem('website-lang');
     if (this._lang === null) {
       this._lang = (['fr', 'es', 'de', 'en', 'it'].indexOf(navigator.language.substring(0, 2)) !== -1) ? navigator.language.substring(0, 2) : 'en';
       localStorage.setItem('website-lang', this._lang);
     }
+    this._apiUrl = options.apiUrl || null;
     this._nls = null;
     this._band = null;
     this._mainScroll = null;
@@ -309,7 +310,7 @@ class BW {
     let upcoming = 0;
     let past = 0;
     for (let i = this._band.events.length - 1; i >= 0; --i) {
-      let target = null;
+      let target;
       if (this._band.events[i].date >= now) {
         ++upcoming;
         target = document.getElementById('upcoming-events');
