@@ -6,7 +6,8 @@
   "main": "src/bw.js",
   "scripts": {
     "build": "webpack --config webpack/webpack.prod.js",
-    "watch": "webpack --watch --config webpack/webpack.dev.js"
+    "watch": "webpack --watch --config webpack/webpack.dev.js",
+    "doc": "jsdoc -c doc/jsDoc.json"
   },
   "homepage": "https://github.com/MesseBasseProduction/enjoy-the-moment.fr/README.md",
   "repository": {
@@ -30,6 +31,7 @@
     "eslint-webpack-plugin": "^6.0.0",
     "file-loader": "^6.2.0",
     "globals": "^17.14.0",
+    "jsdoc": "^4.0.5",
     "mini-css-extract-plugin": "^2.10.2",
     "postcss": "^8.5.34",
     "postcss-import": "^17.0.1",

@@ -32,10 +32,11 @@
   "since": "desde",
   "close": "Cerca",
   "lang": {
-    "en": "🇬🇧 Inglés",
-    "fr": "🇫🇷 Francés",
-    "es": "🇪🇸 Español",
     "de": "🇩🇪 Alemán",
-    "it": "🇮🇹 Italiano"
+    "en": "🇬🇧 Inglés",
+    "es": "🇪🇸 Español",
+    "fr": "🇫🇷 Francés",
+    "it": "🇮🇹 Italiano",
+    "pt": "🇵🇹 Portugués"
   }
 }

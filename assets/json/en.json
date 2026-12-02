@@ -32,10 +32,11 @@
   "since": "since",
   "close": "Close",
   "lang": {
-    "en": "🇬🇧 English",
-    "fr": "🇫🇷 French",
-    "es": "🇪🇸 Spanish",
     "de": "🇩🇪 German",
-    "it": "🇮🇹 Italian"
+    "en": "🇬🇧 English",
+    "es": "🇪🇸 Spanish",
+    "fr": "🇫🇷 French",
+    "it": "🇮🇹 Italian",
+    "pt": "🇵🇹 Portuguese"
   }
 }

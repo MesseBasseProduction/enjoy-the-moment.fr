@@ -32,10 +32,11 @@
   "since": "da",
   "close": "Vicino",
   "lang": {
-    "en": "🇬🇧 Inglese",
-    "fr": "🇫🇷 Francese",
-    "es": "🇪🇸 Spagnolo",
     "de": "🇩🇪 Tedesco",
-    "it": "🇮🇹 Italiano"
+    "en": "🇬🇧 Inglese",
+    "es": "🇪🇸 Spagnolo",
+    "fr": "🇫🇷 Francese",
+    "it": "🇮🇹 Italiano",
+    "pt": "🇵🇹 Portoghese"
   }
 }

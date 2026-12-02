@@ -4,32 +4,55 @@ import './bw.scss';
 
 const APP_VERSION = '1.3.0';
 const APP_NAME = 'enjoy-the-moment.fr';
-const DEBUG = false;
+const DEBUG = (window.location.href.indexOf('?debug') > -1) ? true : false;
 
 
+/**
+ * @class
+ * @constructor
+ * @public
+**/
 class BW {
 
 
+  /**
+   * @summary The MesseMap main component
+   * @author Arthur Beaulieu
+   * @since December 2026
+   * @copyright © Messe Basse Production 2026
+   * @description
+   * <blockquote>
+   * The BandWebsite main JavaScript component, which handles
+   * all pages and interaction with the website
+   * </blockquote>
+   * @param {Object} [options={}] - Incoming optionnal option, containing an apiUrl if any
+   **/
   constructor(options = {}) {
-    if (DEBUG === true) { console.log(`${APP_NAME} v${APP_VERSION}, BW constructor called`, options); }
+    if (DEBUG === true) { console.log(`${APP_NAME} v${APP_VERSION}, BW constructor\n`, options); }
 
-    /** @private @member {String}
-     * The website language to be applied, must be compliant to ISO 3166-1 alpha-2 */
+    /** The website language to be applied, must be compliant to ISO 3166-1 alpha-2
+     * @type {String}
+     * @private */
     this._lang = '';
-    /** @private @member {Object}
-     * All nls keys translated in the proper language */
+    /** All nls keys translated in the proper language
+     * @type {Object}
+     * @private */
     this._nls = null;
-    /** @private @member {String}
-     * The optional API url to call to retrieve band data */
+    /** The optional API url to call to retrieve band data
+     * @type {String}
+     * @private */
     this._apiUrl = options.apiUrl || 'assets/json/band.json';
-    /** @private @member {String}
-     * The base url to build assets' retrival */
+    /** The base url to build assets' retrival
+     * @type {String}
+     * @private */
     this._baseUrl = (this._apiUrl.indexOf('assets') !== -1) ? './' : this._apiUrl;
-    /** @private @member {Object}
-     * Band information to all fill pages */
+    /** Band information to all fill pages
+     * @type {Object}
+     * @private */
     this._band = null;
-    /** @private @member {Object}
-     * Pages custom scrollbar */
+    /** Pages custom scrollbar
+     * @type {Object}
+     * @private */
     this._mainScroll = null;
 
     this._fetchLanguage()
@@ -39,17 +62,23 @@ class BW {
       .then(this._buildPage.bind(this))
       .then(this._listenEvents.bind(this))
       .catch(err => {
-        console.error(`${APP_NAME} v${APP_VERSION}, Fatal error during initialization, please contact support : contact@messe-basse-production.com`, err);
+        console.error(`${APP_NAME} v${APP_VERSION}, BW constructor : Fatal error during initialization, please contact support : contact@messe-basse-production.com\n`, err);
       })
       .finally(() => {
-        if (DEBUG === true) { console.log(`${APP_NAME} v${APP_VERSION}, Website initialization done`); }
+        if (DEBUG === true) { console.log(`${APP_NAME} v${APP_VERSION}, BW constructor : Website initialization done`); }
       });
   }
+
+
+  // ======================================================================= //
+  // ------------------ Website initialization process --------------------- //
+  // ======================================================================= //
 
 
   /**
    * @name _fetchLanguage
    * @private
+   * @async
    * @type {Function}
    * @memberof BW
    * @copyright © Messe Basse Production 2026
@@ -68,7 +97,7 @@ class BW {
    * @return {Promise}
    **/
   _fetchLanguage() {
-    if (DEBUG === true) { console.log(`${APP_NAME} v${APP_VERSION}, BW._fetchLanguage() called`); }
+    if (DEBUG === true) { console.log(`${APP_NAME} v${APP_VERSION}, BW._fetchLanguage()`); }
     return new Promise((resolve, reject) => {
       // First read local storage if any is previously saved
       this._lang = localStorage.getItem('website-lang');
@@ -84,19 +113,19 @@ class BW {
       }
       // Now fetching the language file
       fetch(`assets/json/${this._lang}.json`).then(data => {
-        if (DEBUG === true) { console.log(`${APP_NAME} v${APP_VERSION}, Language keys successfully retrieven`, data); }
+        if (DEBUG === true) { console.log(`${APP_NAME} v${APP_VERSION}, BW._fetchLanguage() : Language keys successfully retrieven\n`, data); }
         data.json().then(nlsKeys => {
-          if (DEBUG === true) { console.log(`${APP_NAME} v${APP_VERSION}, Language keys successfully parsed`, nlsKeys); }
+          if (DEBUG === true) { console.log(`${APP_NAME} v${APP_VERSION}, BW._fetchLanguage() : Language keys successfully parsed\n`, nlsKeys); }
           // Store nls keys to instance
           this._nls = nlsKeys;
           // _fetchLanguage success
           resolve();
         }).catch(err => {
-          if (DEBUG === true) { console.log(`${APP_NAME} v${APP_VERSION}, Can't parse language keys, the JSON file may be is invalid`, err); }
+          if (DEBUG === true) { console.warn(`${APP_NAME} v${APP_VERSION}, BW._fetchLanguage() : Can't parse language keys, the JSON file may be is invalid\n`, err); }
           reject(err);
         });
       }).catch(err => {
-        if (DEBUG === true) { console.log(`${APP_NAME} v${APP_VERSION}, Couldn't retrieve language keys for /assets/json/${this._lang}.json`, err); }
+        if (DEBUG === true) { console.warn(`${APP_NAME} v${APP_VERSION}, BW._fetchLanguage() : Couldn't retrieve language keys for /assets/json/${this._lang}.json\n`, err); }
         reject(err);
       });
     });
@@ -106,6 +135,7 @@ class BW {
   /**
    * @name _fetchInformation
    * @private
+   * @async
    * @type {Function}
    * @memberof BW
    * @copyright © Messe Basse Production 2026
@@ -120,29 +150,48 @@ class BW {
    * @return {Promise}
    **/
   _fetchInformation() {
-    if (DEBUG === true) { console.log(`${APP_NAME} v${APP_VERSION}, BW._fetchInformation() called`); }
+    if (DEBUG === true) { console.log(`${APP_NAME} v${APP_VERSION}, BW._fetchInformation()`); }
     return new Promise((resolve, reject) => {
+      // Internal method to try to load from localStorage the latest saved data
+      const dataRecovery = (success, failure, err) => {
+        this._data = localStorage.getItem('website-data');
+        // In case any data has been previously loaded, proceed
+        if (this._data === null) {
+          this._data = JSON.parse(this._data);
+          if (DEBUG === true) { console.log(`${APP_NAME} v${APP_VERSION}, BW._fetchInformation() : Website was able to recover data from local storage`); }
+          success();
+        } else {
+          failure(err);
+        }
+      };
       // Depending on the applied language, we update the url to ask for current language
       let url = this._apiUrl;
       if (url.indexOf('assets') === -1) {
         url += `/api/etm?pLevel=5&locale=${this._lang}`;
       }
-      // perform the fetch call
+      // Perform the fetch call
       fetch(url).then(data => {
-        if (DEBUG === true) { console.log(`${APP_NAME} v${APP_VERSION}, Band information successfully retrieven`, data); }
-        data.json().then(bandKeys => {
-          if (DEBUG === true) { console.log(`${APP_NAME} v${APP_VERSION}, Band information successfully parsed`, bandKeys); }
-          // Store band information to instance
-          this._band = bandKeys;
-          // _fetchInformation success
-          resolve();
-        }).catch(err => {
-          if (DEBUG === true) { console.log(`${APP_NAME} v${APP_VERSION}, Can't parse band information, the JSON file may be is invalid`, err); }
-          reject(err);
-        });
+        if (data.status !== 200 && !data.ok) {
+          if (DEBUG === true) { console.warn(`${APP_NAME} v${APP_VERSION}, BW._fetchInformation() : API didn't responded an expected result`); }
+          dataRecovery(resolve, reject, new Error(`API responded with ${data.status}`));
+        } else {
+          if (DEBUG === true) { console.log(`${APP_NAME} v${APP_VERSION}, BW._fetchInformation() : Band information successfully retrieven\n`, data); }
+          data.json().then(bandKeys => {
+            if (DEBUG === true) { console.log(`${APP_NAME} v${APP_VERSION},BW._fetchInformation() : Band information successfully parsed\n`, bandKeys); }
+            // Store band information to instance
+            this._band = bandKeys;
+            // Save value to local storage for further reloads degraded modes
+            localStorage.setItem('website-data', JSON.stringify(this._band));
+            // _fetchInformation success
+            resolve();
+          }).catch(err => {
+            if (DEBUG === true) { console.warn(`${APP_NAME} v${APP_VERSION}, BW._fetchInformation() : Can't parse band information, the JSON file may be is invalid\n`, err); }
+            dataRecovery(resolve, reject, err);
+          });
+        }
       }).catch(err => {
-        if (DEBUG === true) { console.log(`${APP_NAME} v${APP_VERSION}, Couldn't retrieve band information for ${this._apiUrl}`, err); }
-        reject(err);
+        if (DEBUG === true) { console.warn(`${APP_NAME} v${APP_VERSION}, BW._fetchInformation() : Couldn't retrieve band information for ${this._apiUrl}\n`, err); }
+        dataRecovery(resolve, reject, err);
       });
     });
   }
@@ -151,6 +200,7 @@ class BW {
   /**
    * @name _validateInformation
    * @private
+   * @async
    * @type {Function}
    * @memberof BW
    * @copyright © Messe Basse Production 2026
@@ -162,12 +212,11 @@ class BW {
    * @return {Promise}
    **/
   _validateInformation() {
-    if (DEBUG === true) { console.log(`${APP_NAME} v${APP_VERSION}, BW._validateInformation() called`); }
+    if (DEBUG === true) { console.log(`${APP_NAME} v${APP_VERSION}, BW._validateInformation()`); }
     return new Promise(resolve => {
       if (!this._band.type || this._band.type !== 'fallback-data') { // Coming from an API, by any randmoness lets say from Strapi 
         this._band = this._band.data.info;
       }
-      // TODO complete check for data format (has required fields to fly)
       resolve();
     });
   }
@@ -176,6 +225,7 @@ class BW {
   /**
    * @name _initSharedElements
    * @private
+   * @async
    * @type {Function}
    * @memberof BW
    * @copyright © Messe Basse Production 2026
@@ -191,7 +241,7 @@ class BW {
    * @return {Promise}
    **/
   _initSharedElements() {
-    if (DEBUG === true) { console.log(`${APP_NAME} v${APP_VERSION}, BW._initSharedElements() called`); }
+    if (DEBUG === true) { console.log(`${APP_NAME} v${APP_VERSION}, BW._initSharedElements()`); }
     return new Promise(resolve => {
       // Update css variables with received values
       document.documentElement.style.setProperty('--color-main', this._band.styles.mainColor);
@@ -220,6 +270,7 @@ class BW {
   /**
    * @name _buildPage
    * @private
+   * @async
    * @type {Function}
    * @memberof BW
    * @copyright © Messe Basse Production 2026
@@ -234,30 +285,55 @@ class BW {
    * @return {Promise}
    **/
   _buildPage() {
-    if (DEBUG === true) { console.log(`${APP_NAME} v${APP_VERSION}, BW._buildPage() called`); }
+    if (DEBUG === true) { console.log(`${APP_NAME} v${APP_VERSION}, BW._buildPage()`); }
     return new Promise((resolve, reject) => {
+      const postPageBuild = () => {
+        // Hide loading overlay
+        document.getElementById('loading-overlay').style.opacity = '0';
+        // Display none on loading overlay when animation fade out is finished
+        setTimeout(() => {
+          document.getElementById('loading-overlay').style.display = 'none';
+        }, 1200);
+      };
+
       if (document.body.dataset.type === 'index') {
         this.__buildIndexPage();
+        postPageBuild();
         resolve();
       } else if (document.body.dataset.type === 'events') {
         this.__buildEventsPage();
+        postPageBuild();
         resolve();
       } else if (document.body.dataset.type === 'listen') {
         this.__buildListenPage();
+        postPageBuild();
         resolve();
       } else if (document.body.dataset.type === 'tree') {
         this.__buildTreePage();
+        postPageBuild();
         resolve();
       } else {
-        if (DEBUG === true) { console.log(`${APP_NAME} v${APP_VERSION}, Unknown page type (${document.body.dataset.type}) to init the website with`); }
+        if (DEBUG === true) { console.warn(`${APP_NAME} v${APP_VERSION}, BW._buildPage() : Unknown page type (${document.body.dataset.type}) to init the website with`); }
         reject(new Error('Invalid <body> type. Should be either index, events, listen or tree'));
       }
     });
   }
 
 
+  /**
+   * @name __buildIndexPage
+   * @private
+   * @type {Function}
+   * @memberof BW
+   * @copyright © Messe Basse Production 2026
+   * @description <blockquote>
+   * The index main page builder, which parses the band information and
+   * fills the page with (if any for each category) upcoming events, band
+   * releases, band members and pastMembers, medias and links.
+   * </blockquote>
+   **/
   __buildIndexPage() {
-    if (DEBUG === true) { console.log(`${APP_NAME} v${APP_VERSION}, BW.__buildIndexPage() called`); }
+    if (DEBUG === true) { console.log(`${APP_NAME} v${APP_VERSION}, BW.__buildIndexPage()`); }
     // Page specific nls
     document.querySelector('#band-name').innerHTML = this._band.name;
     document.querySelector('#band-picture').src = `${this._baseUrl}${this._band.picture[0].image.formats.large.url}`;
@@ -269,7 +345,6 @@ class BW {
     document.querySelector('#musicians-section').innerHTML = this._nls.musicians;
     document.querySelector('#medias-section').innerHTML = this._nls.medias;
     document.querySelector('#current-year').innerHTML = new Date().getFullYear();
-
     // Upcoming events only
     if (this._band.events.length > 0 && this._hasUpcomingEvents() === true) {
       document.querySelector('#events-section').innerHTML = this._nls.events;
@@ -288,7 +363,7 @@ class BW {
           `;
           container.appendChild(picture);
           container.appendChild(label);
-          container.addEventListener('click', this._openUrl.bind(this, this._band.events[i].url));
+          container.addEventListener('click', this.openUrl.bind(this, this._band.events[i].url));
           document.getElementById('events').appendChild(container);
         }
       }
@@ -319,7 +394,7 @@ class BW {
             <span>${this._band.releases[i].artist}</span>
             <span>${date}</span>
           `;
-          container.addEventListener('click', this._openUrl.bind(this, container.dataset.url));
+          container.addEventListener('click', this.openUrl.bind(this, container.dataset.url));
           container.appendChild(picture);
           container.appendChild(label);
           document.getElementById('releases').appendChild(container);
@@ -389,11 +464,10 @@ class BW {
       document.querySelector('#medias-section').parentNode.removeChild(document.querySelector('#medias-section'));
       document.querySelector('#medias').parentNode.removeChild(document.querySelector('#medias'));
     }
-
+    // Remove links button if no links hold into the band info
     if (this._band.links.length === 0) {
       document.querySelector('#tree-link').parentNode.removeChild(document.querySelector('#tree-link'));
     }
-
     // Now build page scroll
     this._mainScroll = new window.ScrollBar({
       target: document.getElementById('content-wrapper'),
@@ -402,21 +476,26 @@ class BW {
         color: this._band.styles.mainColor
       }
     });
-    // Hide loading overlay
-    document.getElementById('loading-overlay').style.opacity = '0';
     // Force render after scroll creation to make scrollbar properly resized to content
     setTimeout(() => {
       this._mainScroll.updateScrollbar();
     }, 200);
-    // Display none on loading overlay when animation fade out is finished
-    setTimeout(() => {
-      document.getElementById('loading-overlay').style.display = 'none';
-    }, 1200);
   }
 
 
+  /**
+   * @name __buildEventsPage
+   * @private
+   * @type {Function}
+   * @memberof BW
+   * @copyright © Messe Basse Production 2026
+   * @description <blockquote>
+   * The events page builder, which parses the band information and
+   * fills the page with upcoming events and past events (separated)
+   * </blockquote>
+   **/
   __buildEventsPage() {
-    if (DEBUG === true) { console.log(`${APP_NAME} v${APP_VERSION}, BW.__buildEventsPage() called`); }
+    if (DEBUG === true) { console.log(`${APP_NAME} v${APP_VERSION}, BW.__buildEventsPage()`); }
     // In case no event, redirect to index
     if (this._band.events.length === 0) {
       window.location = '/';
@@ -454,7 +533,7 @@ class BW {
       `;
       container.appendChild(picture);
       container.appendChild(label);
-      container.addEventListener('click', this._openUrl.bind(this, this._band.events[i].url));
+      container.addEventListener('click', this.openUrl.bind(this, this._band.events[i].url));
       target.appendChild(container);
     }
 
@@ -475,21 +554,27 @@ class BW {
         color: this._band.styles.mainColor
       }
     });
-    // Hide loading overlay
-    document.getElementById('loading-overlay').style.opacity = '0';
     // Force render after scroll creation to make scrollbar properly resized to content
     setTimeout(() => {
       this._mainScroll.updateScrollbar();
     }, 200);
-    // Display none on loading overlay when animation fade out is finished
-    setTimeout(() => {
-      document.getElementById('loading-overlay').style.display = 'none';
-    }, 1200);
   }
 
 
+  /**
+   * @name __buildListenPage
+   * @private
+   * @type {Function}
+   * @memberof BW
+   * @copyright © Messe Basse Production 2026
+   * @description <blockquote>
+   * The listen page builder, which parses the band information and
+   * fills the page with all band's releases. Allowing to listen to the
+   * audio extract, list track and provide links pointing to each release
+   * </blockquote>
+   **/
   __buildListenPage() {
-    if (DEBUG === true) { console.log(`${APP_NAME} v${APP_VERSION}, BW.__buildListenPage() called`); }
+    if (DEBUG === true) { console.log(`${APP_NAME} v${APP_VERSION}, BW.__buildListenPage()`); }
     // In case no releases, redirect to index
     if (this._band.releases.length === 0) {
       window.location = '/';
@@ -663,17 +748,22 @@ class BW {
     });
     // Update UI with first release available in array
     updateRelease();
-    // Hide loading overlay
-    document.getElementById('loading-overlay').style.opacity = '0';
-    // Display none on loading overlay when animation fade out is finished
-    setTimeout(() => {
-      document.getElementById('loading-overlay').style.display = 'none';
-    }, 1200);
   }
 
 
+  /**
+   * @name __buildTreePage
+   * @private
+   * @type {Function}
+   * @memberof BW
+   * @copyright © Messe Basse Production 2026
+   * @description <blockquote>
+   * The tree page builder, which parses the band information and
+   * fills the page with all band's links, and make them clickable
+   * </blockquote>
+   **/
   __buildTreePage() {
-    if (DEBUG === true) { console.log(`${APP_NAME} v${APP_VERSION}, BW.__buildTreePage() called`); }
+    if (DEBUG === true) { console.log(`${APP_NAME} v${APP_VERSION}, BW.__buildTreePage()`); }
     // In case no links, redirect to index
     if (this._band.links.length === 0) {
       window.location = '/';
@@ -694,48 +784,89 @@ class BW {
         color: this._band.styles.mainColor
       }
     });
-    // Hide loading overlay
-    document.getElementById('loading-overlay').style.opacity = '0';
     // Force render after scroll creation to make scrollbar properly resized to content
     setTimeout(() => {
       this._mainScroll.updateScrollbar();
     }, 200);
-    // Display none on loading overlay when animation fade out is finished
-    setTimeout(() => {
-      document.getElementById('loading-overlay').style.display = 'none';
-    }, 1200);
   }
 
 
+  /**
+   * @name _listenEvents
+   * @private
+   * @type {Function}
+   * @memberof BW
+   * @copyright © Messe Basse Production 2026
+   * @description <blockquote>
+   * Internal method meant to be called only at the component
+   * initialization stage, whose purpose is to listen to language
+   * update event (which reload the page) and the global close
+   * modal event.
+   * </blockquote>
+   * @return {Promise}
+   **/
   _listenEvents() {
-    // Set listener to reload the page with the new language
-    const select = document.getElementById('lang-select');
-    select.addEventListener('change', e => {
-      localStorage.setItem('website-lang', e.target.value);
-      window.location.reload();
+    if (DEBUG === true) { console.log(`${APP_NAME} v${APP_VERSION}, BW._listenEvents()`); }
+    return new Promise(resolve => {
+      // Set listener to reload the page with the new language
+      const select = document.getElementById('lang-select');
+      select.addEventListener('change', e => {
+        localStorage.setItem('website-lang', e.target.value);
+        window.location.reload();
+      });
+      // Blur modal event
+      document.getElementById('modal-overlay').addEventListener('click', this.closeModal.bind(this));
+      resolve();
     });
-    // Blur modal event
-    document.getElementById('modal-overlay').addEventListener('click', this._closeModal.bind(this));
   }
 
 
-  // Utils for main page
+  // ======================================================================= //
+  // ------------------- Utils methods for main page ----------------------- //
+  // ======================================================================= //
 
 
+  /**
+   * @name _hasUpcomingEvents
+   * @private
+   * @type {Function}
+   * @memberof BW
+   * @copyright © Messe Basse Production 2026
+   * @description <blockquote>
+   * A method to check wether the band info is holding event,
+   * and more precisely, if events are upcoming or not (at
+   * least one event upcoming will be enough to be true). It
+   * then returns a boolean giving this state.
+   * </blockquote>
+   * @return {Boolean}
+   **/
   _hasUpcomingEvents() {
     let now = new Date();
     now = now.toISOString().split('T')[0];
     for (let i = 0; i < this._band.events.length; ++i) {
+      // At least one event is upcoming, early return
       if (this._band.events[i].date >= now) {
         return true;
       }
     }
-
+    // False by default
     return false;
   }
 
 
+  /**
+   * @name _artistModal
+   * @private
+   * @type {Function}
+   * @memberof BW
+   * @copyright © Messe Basse Production 2026
+   * @description <blockquote>
+   * Builds a single modal holding all information for a given band members.
+   * </blockquote>
+   * @param {Object} artist - The band member object
+   **/
   _artistModal(artist) {
+    if (DEBUG === true) { console.log(`${APP_NAME} v${APP_VERSION}, BW._artistModal()\n`, artist); }
     const overlay = document.getElementById('modal-overlay');
     // Open modal event
     fetch(`assets/html/modal/biomodal.html`).then(data => {
@@ -759,12 +890,28 @@ class BW {
         container.querySelector('#close-modal-button').innerHTML = this._nls.close;
         overlay.appendChild(container);
         requestAnimationFrame(() => overlay.style.opacity = 1);
+      }).catch(err => {
+        if (DEBUG === true) { console.error(`${APP_NAME} v${APP_VERSION}, BW._artistModal() : Unable to parse the modal template\n`, err); }
       });
-    }).catch(e => console.error(e));
+    }).catch(err => {
+      if (DEBUG === true) { console.error(`${APP_NAME} v${APP_VERSION}, BW._artistModal() : Unable to load the modal template\n`, err); }
+    });
   }
 
 
+  /**
+   * @name _pastMembersModal
+   * @private
+   * @type {Function}
+   * @memberof BW
+   * @copyright © Messe Basse Production 2026
+   * @description <blockquote>
+   * Builds a single modal holding all former band members.
+   * </blockquote>
+   * @param {Object[]} pastMembers - Array of former band members
+   **/
   _pastMembersModal(pastMembers) {
+    if (DEBUG === true) { console.log(`${APP_NAME} v${APP_VERSION}, BW._pastMembersModal()\n`, pastMembers); }
     const overlay = document.getElementById('modal-overlay');
     // Open modal event
     fetch(`assets/html/modal/pastmembersmodal.html`).then(data => {
@@ -810,28 +957,30 @@ class BW {
         }, 100);
         // Open modal
         requestAnimationFrame(() => overlay.style.opacity = 1);
+      }).catch(err => {
+        if (DEBUG === true) { console.error(`${APP_NAME} v${APP_VERSION}, BW._pastMembersModal() : Unable to parse the modal template\n`, err); }
       });
-    }).catch(e => console.error(e));
+    }).catch(err => {
+      if (DEBUG === true) { console.error(`${APP_NAME} v${APP_VERSION}, BW._pastMembersModal() : Unable to load the modal template\n`, err); }
+    });
   }
 
 
-  _closeModal(e) {
-    if (e.target.id !== 'modal-overlay' && e.target.className !== 'close-modal') {
-      return;
-    }
-
-    const overlay = document.getElementById('modal-overlay');
-    if (overlay.style.display === 'flex') {
-      overlay.style.opacity = 0;
-      setTimeout(() => {
-        overlay.innerHTML = '';
-        overlay.style = '';
-      }, 400);
-    }
-  }
-
-
+  /**
+   * @name _getReleaseLink
+   * @private
+   * @type {Function}
+   * @memberof BW
+   * @copyright © Messe Basse Production 2026
+   * @description <blockquote>
+   * Returns the latest URL link of the list by default, but if any link
+   * is a YouTube one, it will be selected as prime choice
+   * </blockquote>
+   * @param {Object[]} tracks - Array of links object (type/url)
+   * @return {String}
+   **/
   _getReleaseLink(links) {
+    if (DEBUG === true) { console.log(`${APP_NAME} v${APP_VERSION}, BW._getReleaseLink()\n`, links); }
     let url = '';
     for (let i = 0; i < links.length; ++i) {
       if (links[i].url !== '') {
@@ -847,15 +996,26 @@ class BW {
   }
 
 
-  _openUrl(url) {
-    window.open(url, '_blank').focus();
-  }
+  // ======================================================================= //
+  // ------------------ Utils methods for listen page ---------------------- //
+  // ======================================================================= //
 
 
-  // Utils for listen page
-
-
+  /**
+   * @name __buildTrackCredits
+   * @private
+   * @type {Function}
+   * @memberof BW
+   * @copyright © Messe Basse Production 2026
+   * @description <blockquote>
+   * Format an incoming array of track with an all-in-one DOM object to be
+   * used as-is. It displays the title, duration, author and composer.
+   * </blockquote>
+   * @param {Object[]} tracks - Array of tracks for a given release
+   * @return {Object}
+   **/
   __buildTrackCredits(tracks) {
+    if (DEBUG === true) { console.log(`${APP_NAME} v${APP_VERSION}, BW.__buildTrackCredits()\n`, tracks); }
     let dom = '';
     for (let i = 0; i < tracks.length; ++i) {
       dom += `<h3>${i + 1}. ${tracks[i].name} – ${tracks[i].duration}</h3><p>`;
@@ -871,10 +1031,48 @@ class BW {
   }
 
 
-  // Global Utils
+  // ======================================================================= //
+  // ----------------------- Global utils methods -------------------------- //
+  // ======================================================================= //
 
 
+  /**
+   * @name openUrl
+   * @public
+   * @type {Function}
+   * @memberof BW
+   * @copyright © Messe Basse Production 2026
+   * @description <blockquote>
+   * Wrapper method to enforce a new tab opening when a link
+   * is clicked. 
+   * </blockquote>
+   * @param {String} url - The URL to reach in a new tab. URL is NOT tested
+   **/
+  openUrl(url) {
+    if (DEBUG === true) { console.log(`${APP_NAME} v${APP_VERSION}, BW.openUrl()\n`, url); }
+    window.open(url, '_blank').focus();
+  }
+
+
+  /**
+   * @name applyLangOnAsset
+   * @public
+   * @type {Function}
+   * @memberof BW
+   * @copyright © Messe Basse Production 2026
+   * @description <blockquote>
+   * Depending on band information source (local fallback or API), a given
+   * string is either already translated (API) or is returned as an object
+   * which holds nls keys for each (fallback). If incoming argument is an
+   * object, we consider that the fallback local data is in use, otherwise
+   * if it is a string, we consider it is already translated and the string
+   * is used as-is.
+   * </blockquote>
+   * @param {String|Object} asset - Either atranslated string or an object containing all nls
+   * @return {String}
+   **/
   applyLangOnAsset(asset) {
+    if (DEBUG === true) { console.log(`${APP_NAME} v${APP_VERSION}, BW.applyLangOnAsset()\n`, asset); }
     if (asset[this._lang]) { // Fallback format
       return asset[this._lang];
     } else if (typeof asset === 'string') { // From API, receiving already translated string
@@ -886,7 +1084,21 @@ class BW {
   }
 
 
+  /**
+   * @name formatDate
+   * @public
+   * @type {Function}
+   * @memberof BW
+   * @copyright © Messe Basse Production 2026
+   * @description <blockquote>
+   * Format a date into a readable one, handle EN differently, as always
+   * </blockquote>
+   * @param {String} date - The input date (ISO YYYY-MM-DD)
+   * @param {String} lang - The target lang to format the date with
+   * @return {String}
+   **/
   formatDate(date, lang) {
+    if (DEBUG === true) { console.log(`${APP_NAME} v${APP_VERSION}, BW.formatDate()\n`, date, lang); }
     const dateObj = new Date(date);
     const formatter = new Intl.DateTimeFormat(lang, { month: 'long' });
     const month = formatter.format(dateObj);
@@ -898,8 +1110,51 @@ class BW {
   }
 
 
-  capitalizeFirstLetter(string) {
-    return string.charAt(0).toUpperCase() + string.slice(1);
+  /**
+   * @name capitalizeFirstLetter
+   * @public
+   * @type {Function}
+   * @memberof BW
+   * @copyright © Messe Basse Production 2026
+   * @description <blockquote>
+   * Small utility to capitalize the first letter only is clicked. 
+   * </blockquote>
+   * @param {String} input - The input to capitalize the first letter
+   * @return {String}
+   **/
+  capitalizeFirstLetter(input) {
+    if (DEBUG === true) { console.log(`${APP_NAME} v${APP_VERSION}, BW.capitalizeFirstLetter()\n`, input); }
+    return input.charAt(0).toUpperCase() + input.slice(1);
+  }
+
+
+  /**
+   * @name closeModal
+   * @public
+   * @type {Function}
+   * @memberof BW
+   * @copyright © Messe Basse Production 2026
+   * @description <blockquote>
+   * Hide any modal visible in the modal-overlay DIV
+   * is clicked. 
+   * </blockquote>
+   * @param {Event} e - The click event on the modal-overlay
+   **/
+  closeModal(e) {
+    if (DEBUG === true) { console.log(`${APP_NAME} v${APP_VERSION}, BW.closeModal()\n`, e); }
+
+    if (e.target.id !== 'modal-overlay' && e.target.className !== 'close-modal') {
+      return;
+    }
+
+    const overlay = document.getElementById('modal-overlay');
+    if (overlay.style.display === 'flex') {
+      overlay.style.opacity = 0;
+      setTimeout(() => {
+        overlay.innerHTML = '';
+        overlay.style = '';
+      }, 400);
+    }
   }
 
 
