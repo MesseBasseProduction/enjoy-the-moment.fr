@@ -48,7 +48,7 @@
     _paq.push(['trackPageView']);
     _paq.push(['enableLinkTracking']);
     (function() {
-      var u="//matomo.mycozy.space/";
+      var u="https://matomo.mycozy.space/";
       _paq.push(['setTrackerUrl', u+'matomo.php']);
       _paq.push(['setSiteId', '45']);
       var d=document, g=d.createElement('script'), s=d.getElementsByTagName('script')[0];
@@ -57,16 +57,16 @@
   </script>
   <!-- End Matomo Code -->
 </head>
-<body data-type="events">
-<div id="content-wrapper" class="content-wrapper">
-  <main class="events">
-    <h1 id="upcoming-section"></h1>
-    <section id="upcoming-events" class="upcoming-events"></section>
-    <h1 id="past-section"></h1>
-    <section id="past-events" class="past-events"></section>
-  </main>
-</div>
-<a href="/" class="home"><img src="./assets/img/controls/home.svg"></a>
+<body data-type="tree">
+<main class="tree">
+  <div class="content">
+    <a href="./index.html" alt="back-home"><img src="./assets/img/logo.png" class="band-logo" alt="band-logo"></a>
+    <div id="link-wrapper" class="link-wrapper">
+      <div id="link-container" class="link-container"></div>
+    </div>
+  </div>
+</main>
+<a href="./index.html" class="home"><img src="./assets/img/controls/home.svg"></a>
 <select id="lang-select">
   <option value="en"></option>
   <option value="fr"></option>

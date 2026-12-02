@@ -10,134 +10,257 @@ const DEBUG = false;
 class BW {
 
 
-  constructor(options) {
-    this._lang = localStorage.getItem('website-lang');
-    if (this._lang === null) {
-      this._lang = (['fr', 'es', 'de', 'en', 'it'].indexOf(navigator.language.substring(0, 2)) !== -1) ? navigator.language.substring(0, 2) : 'en';
-      localStorage.setItem('website-lang', this._lang);
-    }
-    this._apiUrl = options.apiUrl || null;
+  constructor(options = {}) {
+    if (DEBUG === true) { console.log(`${APP_NAME} v${APP_VERSION}, BW constructor called`, options); }
+
+    /** @private @member {String}
+     * The website language to be applied, must be compliant to ISO 3166-1 alpha-2 */
+    this._lang = '';
+    /** @private @member {Object}
+     * All nls keys translated in the proper language */
     this._nls = null;
+    /** @private @member {String}
+     * The optional API url to call to retrieve band data */
+    this._apiUrl = options.apiUrl || 'assets/json/band.json';
+    /** @private @member {String}
+     * The base url to build assets' retrival */
+    this._baseUrl = (this._apiUrl.indexOf('assets') !== -1) ? './' : this._apiUrl;
+    /** @private @member {Object}
+     * Band information to all fill pages */
     this._band = null;
+    /** @private @member {Object}
+     * Pages custom scrollbar */
     this._mainScroll = null;
 
-    if (DEBUG === true) { console.log(`${APP_NAME} v${APP_VERSION} : Begin website initialization`); }
-    this._initLang()
-      .then(this._fetchBandInfo.bind(this))
-      .then(this._init.bind(this))
+    this._fetchLanguage()
+      .then(this._fetchInformation.bind(this))
+      .then(this._validateInformation.bind(this))
+      .then(this._initSharedElements.bind(this))
       .then(this._buildPage.bind(this))
-      .then(this._events.bind(this))
-      .catch(err => { // Error are displayed even if DEBUG is set to false, to notify end user to contact support
-        console.error(`${APP_NAME} v${APP_VERSION} : Fatal error during initialization, please contact support :\n`, err);
+      .then(this._listenEvents.bind(this))
+      .catch(err => {
+        console.error(`${APP_NAME} v${APP_VERSION}, Fatal error during initialization, please contact support : contact@messe-basse-production.com`, err);
       })
       .finally(() => {
-        if (DEBUG === true) { console.log(`${APP_NAME} v${APP_VERSION} : Website initialization done`); }
+        if (DEBUG === true) { console.log(`${APP_NAME} v${APP_VERSION}, Website initialization done`); }
       });
   }
 
 
-  _initLang() {
-    if (DEBUG === true) { console.log(`1. Fetch language keys with ${this._lang} locale`); }
+  /**
+   * @name _fetchLanguage
+   * @private
+   * @type {Function}
+   * @memberof BW
+   * @copyright © Messe Basse Production 2026
+   * @description <blockquote>
+   * Internal method meant to be called only at the component
+   * initialization stage, the most early possible, whose
+   * purpose is to perform :
+   * 1. Read local storage for any saved lang, or determine
+   *    from the navigator object the user language, or
+   *    default to 'en'
+   * 2. A fetch call on the /assets/ folder to retrieve
+   *    the nls file that matches the applied lang, either
+   *    from local storage, 
+   * 3. Once fetched, keys are parsed and stored.
+   * </blockquote>
+   * @return {Promise}
+   **/
+  _fetchLanguage() {
+    if (DEBUG === true) { console.log(`${APP_NAME} v${APP_VERSION}, BW._fetchLanguage() called`); }
     return new Promise((resolve, reject) => {
+      // First read local storage if any is previously saved
+      this._lang = localStorage.getItem('website-lang');
+      // If not, check navigator (or default to 'en' then save to local storage)
+      if (this._lang === null) {
+        if (navigator.language.substring(0, 2) !== -1) {
+          this._lang = navigator.language.substring(0, 2)
+        } else {
+          this._lang = 'en';
+        }
+        // Save value to local storage for further reloads
+        localStorage.setItem('website-lang', this._lang);
+      }
+      // Now fetching the language file
       fetch(`assets/json/${this._lang}.json`).then(data => {
+        if (DEBUG === true) { console.log(`${APP_NAME} v${APP_VERSION}, Language keys successfully retrieven`, data); }
         data.json().then(nlsKeys => {
-          if (DEBUG === true) { console.log(`2. Language keys successfully retrieven`); }
+          if (DEBUG === true) { console.log(`${APP_NAME} v${APP_VERSION}, Language keys successfully parsed`, nlsKeys); }
+          // Store nls keys to instance
           this._nls = nlsKeys;
-
-          const select = document.getElementById('lang-select');
-          for (let i = 0; i < select.children.length; ++i) {
-            select.children[i].innerHTML = this._nls.lang[select.children[i].value];
-            if (select.children[i].value === this._lang) {
-              select.children[i].setAttribute('selected', true);
-            }
-          }
-          
-          select.addEventListener('change', e => {
-            localStorage.setItem('website-lang', e.target.value);
-            window.location.reload();
-          });
-
+          // _fetchLanguage success
           resolve();
         }).catch(err => {
-          if (DEBUG === true) { console.log(`Err. Can't parse language keys, the JSON file may be is invalid`); }
+          if (DEBUG === true) { console.log(`${APP_NAME} v${APP_VERSION}, Can't parse language keys, the JSON file may be is invalid`, err); }
           reject(err);
         });
       }).catch(err => {
-        if (DEBUG === true) { console.log(`Err. Couldn't retrieve language keys`); }
+        if (DEBUG === true) { console.log(`${APP_NAME} v${APP_VERSION}, Couldn't retrieve language keys for /assets/json/${this._lang}.json`, err); }
         reject(err);
       });
     });
   }
 
 
-  _fetchBandInfo() {
-    if (DEBUG === true) { console.log(`1. Fetch band links and releases`); }
+  /**
+   * @name _fetchInformation
+   * @private
+   * @type {Function}
+   * @memberof BW
+   * @copyright © Messe Basse Production 2026
+   * @description <blockquote>
+   * Internal method meant to be called only at the component
+   * initialization stage, whose purpose is to perform :
+   * 1. A fetch call on the api url to retrieve the band
+   *   information, either from an online API or using the
+   *   fallback static file served in /assets/ 
+   * 2. Once fetched, keys are parsed and stored.
+   * </blockquote>
+   * @return {Promise}
+   **/
+  _fetchInformation() {
+    if (DEBUG === true) { console.log(`${APP_NAME} v${APP_VERSION}, BW._fetchInformation() called`); }
     return new Promise((resolve, reject) => {
-      fetch(`assets/json/band.json`).then(data => {
+      // Depending on the applied language, we update the url to ask for current language
+      let url = this._apiUrl;
+      if (url.indexOf('assets') === -1) {
+        url += `/api/etm?pLevel=5&locale=${this._lang}`;
+      }
+      // perform the fetch call
+      fetch(url).then(data => {
+        if (DEBUG === true) { console.log(`${APP_NAME} v${APP_VERSION}, Band information successfully retrieven`, data); }
         data.json().then(bandKeys => {
-          if (DEBUG === true) { console.log(`2. Links and releases successfully retrieven`); }
+          if (DEBUG === true) { console.log(`${APP_NAME} v${APP_VERSION}, Band information successfully parsed`, bandKeys); }
+          // Store band information to instance
           this._band = bandKeys;
+          // _fetchInformation success
           resolve();
         }).catch(err => {
-          if (DEBUG === true) { console.log(`Err. Can't parse language keys, the JSON file may be is invalid`); }
+          if (DEBUG === true) { console.log(`${APP_NAME} v${APP_VERSION}, Can't parse band information, the JSON file may be is invalid`, err); }
           reject(err);
         });
       }).catch(err => {
-        if (DEBUG === true) { console.log(`Err. Couldn't retrieve language keys`); }
+        if (DEBUG === true) { console.log(`${APP_NAME} v${APP_VERSION}, Couldn't retrieve band information for ${this._apiUrl}`, err); }
         reject(err);
       });
     });
   }
 
 
-  _init() {
-    if (DEBUG === true) { console.log(`5. Updatde css to take color and style value into account`); }
-    return new Promise((resolve, reject) => {
-      // Only update cs variables if precised in band.json, keep default otherwise
-      if (this._band.styles) {
-        document.documentElement.style.setProperty('--color-main', this._band.styles.mainColor);
-        document.documentElement.style.setProperty('--gradientStart', this._band.styles.gradientStart);
-        document.documentElement.style.setProperty('--gradientEnd', this._band.styles.gradientEnd);
-        // Create filter css rule from main color color
-        const rgb = Color.hexToRgb(this._band.styles.mainColor);
-        const color = new Color(rgb[0], rgb[1], rgb[2]);
-        const solver = new Solver(color);
-        const result = solver.solve();
-        document.documentElement.style.setProperty('--imageFilter', result.filter);
-        resolve();
-      } else {
-        reject(new Error('Not styles found in JSON file'));
+  /**
+   * @name _validateInformation
+   * @private
+   * @type {Function}
+   * @memberof BW
+   * @copyright © Messe Basse Production 2026
+   * @description <blockquote>
+   * Internal method meant to ensure the band information
+   * received are properly form, wether it comes from API
+   * or from the fallback in /assets/
+   * </blockquote>
+   * @return {Promise}
+   **/
+  _validateInformation() {
+    if (DEBUG === true) { console.log(`${APP_NAME} v${APP_VERSION}, BW._validateInformation() called`); }
+    return new Promise(resolve => {
+      if (!this._band.type || this._band.type !== 'fallback-data') { // Coming from an API, by any randmoness lets say from Strapi 
+        this._band = this._band.data.info;
       }
-    });
-  }
-
-
-  _buildPage() {
-    if (DEBUG === true) { console.log(`6. Build HTML DOM depending on the page type`); }
-    return new Promise((resolve, reject) => {
-      if (document.body.dataset.type === 'index') {
-        this._buildIndexPage();
-      } else if (document.body.dataset.type === 'events') {
-        this._buildEventsPage();
-      } else if (document.body.dataset.type === 'listen') {
-        this._buildListenPage();
-      } else if (document.body.dataset.type === 'tree') {
-        this._buildTreePage();
-      } else {
-        if (DEBUG === true) { console.log(`Err. Unknown page type to init the website with`); }
-        reject(new Error('Invalid <body> type. Should be either index, listen or tree'));
-      }
+      // TODO complete check for data format (has required fields to fly)
       resolve();
     });
   }
 
 
-  _buildIndexPage() {
-    if (DEBUG === true) { console.log(`6. Init website with the artist main page`); }
+  /**
+   * @name _initSharedElements
+   * @private
+   * @type {Function}
+   * @memberof BW
+   * @copyright © Messe Basse Production 2026
+   * @description <blockquote>
+   * Internal method meant to be called only at the component
+   * initialization stage, whose purpose is to perform :
+   * 1. Update the css values with the one defined in the band
+   *    information, generate the background gradient with these
+   *    values.
+   * 2. Update the HTML language select with translated values
+   *    and set the selected attribute to the relevant one
+   * </blockquote>
+   * @return {Promise}
+   **/
+  _initSharedElements() {
+    if (DEBUG === true) { console.log(`${APP_NAME} v${APP_VERSION}, BW._initSharedElements() called`); }
+    return new Promise(resolve => {
+      // Update css variables with received values
+      document.documentElement.style.setProperty('--color-main', this._band.styles.mainColor);
+      document.documentElement.style.setProperty('--gradientStart', this._band.styles.gradientStart);
+      document.documentElement.style.setProperty('--gradientEnd', this._band.styles.gradientEnd);
+      // Create filter css rule from main color color
+      const rgb = Color.hexToRgb(this._band.styles.mainColor);
+      const color = new Color(rgb[0], rgb[1], rgb[2]);
+      const solver = new Solver(color);
+      const result = solver.solve();
+      document.documentElement.style.setProperty('--imageFilter', result.filter);
+      // Update the HTML select object with applied language
+      const select = document.getElementById('lang-select');
+      for (let i = 0; i < select.children.length; ++i) {
+        select.children[i].innerHTML = this._nls.lang[select.children[i].value];
+        if (select.children[i].value === this._lang) {
+          select.children[i].setAttribute('selected', true);
+        }
+      }
+      // _initSharedElements success
+      resolve();
+    });
+  }
 
+
+  /**
+   * @name _buildPage
+   * @private
+   * @type {Function}
+   * @memberof BW
+   * @copyright © Messe Basse Production 2026
+   * @description <blockquote>
+   * Internal method meant to be called only at the component
+   * initialization stage, whose purpose is to build the proper
+   * page content, depending on the required page. To do so, the
+   * type attached to the body's dataset is inspected and should
+   * be either index, events, listen or tree. The initialization
+   * will fail otherwise
+   * </blockquote>
+   * @return {Promise}
+   **/
+  _buildPage() {
+    if (DEBUG === true) { console.log(`${APP_NAME} v${APP_VERSION}, BW._buildPage() called`); }
+    return new Promise((resolve, reject) => {
+      if (document.body.dataset.type === 'index') {
+        this.__buildIndexPage();
+        resolve();
+      } else if (document.body.dataset.type === 'events') {
+        this.__buildEventsPage();
+        resolve();
+      } else if (document.body.dataset.type === 'listen') {
+        this.__buildListenPage();
+        resolve();
+      } else if (document.body.dataset.type === 'tree') {
+        this.__buildTreePage();
+        resolve();
+      } else {
+        if (DEBUG === true) { console.log(`${APP_NAME} v${APP_VERSION}, Unknown page type (${document.body.dataset.type}) to init the website with`); }
+        reject(new Error('Invalid <body> type. Should be either index, events, listen or tree'));
+      }
+    });
+  }
+
+
+  __buildIndexPage() {
+    if (DEBUG === true) { console.log(`${APP_NAME} v${APP_VERSION}, BW.__buildIndexPage() called`); }
     // Page specific nls
     document.querySelector('#band-name').innerHTML = this._band.name;
-    document.querySelector('#band-picture').src = `./assets/img/artists/${this._band.bandPicture}`;
+    document.querySelector('#band-picture').src = `${this._baseUrl}${this._band.picture[0].image.formats.large.url}`;
     document.querySelector('#band-desc').innerHTML = this.applyLangOnAsset(this._band.bio);
     document.querySelector('#listen-link').innerHTML = `<img src="./assets/img/controls/disc.svg" alt="listen">${this._nls.listenLink}`;
     document.querySelector('#events-link').innerHTML = `<img src="./assets/img/controls/mic.svg" alt="events">${this._nls.eventsLink}`;
@@ -157,10 +280,10 @@ class BW {
         if (this._band.events[i].date >= now) {
           const container = document.createElement('DIV');
           const picture = document.createElement('IMG');
-          picture.src = `./assets/img/events/${this._band.events[i].picture}`;
+          picture.src = `${this._baseUrl}${this._band.events[i].picture.image.formats.medium.url}`;
           const label = document.createElement('P');
           label.innerHTML = `
-            ${this._band.events[i].title}
+            ${this._band.events[i].name}
             <span>${this.formatDate(this._band.events[i].date, this._lang)} – ${this._band.events[i].place}</span>
           `;
           container.appendChild(picture);
@@ -176,7 +299,7 @@ class BW {
         document.querySelector('#events-link').parentNode.removeChild(document.querySelector('#events-link'));
       }
     }
-
+    // band releases to be displayed on main page
     if (this._band.releases.length > 0) {
       // Iterate band release to build albums
       for (let i = 0; i < this._band.releases.length; ++i) {
@@ -184,7 +307,7 @@ class BW {
           const container = document.createElement('DIV');
           container.dataset.url = this._getReleaseLink(this._band.releases[i].links);
           const picture = document.createElement('IMG');
-          picture.src = `./assets/img/releases/${this._band.releases[i].cover}`;
+          picture.src = `${this._baseUrl}${this._band.releases[i].cover.image.formats.medium.url}`;
           const date = new Intl.DateTimeFormat(this._lang, {
             year: 'numeric',
             month: 'long',
@@ -192,7 +315,7 @@ class BW {
           }).format(new Date(this._band.releases[i].date));
           const label = document.createElement('P');
           label.innerHTML = `
-            ${this._band.releases[i].title}
+            ${this._band.releases[i].name}
             <span>${this._band.releases[i].artist}</span>
             <span>${date}</span>
           `;
@@ -207,18 +330,18 @@ class BW {
       document.querySelector('#releases').parentNode.removeChild(document.querySelector('#releases'));
       document.querySelector('#listen-link').parentNode.removeChild(document.querySelector('#listen-link'));
     }
-
+    // Current band members
     if (this._band.members.length > 0) {
       // Iterate through band members
       for (let i = 0; i < this._band.members.length; ++i) {
         const container = document.createElement('DIV');
-        container.dataset.artist = this._band.members[i].fullName;
+        container.dataset.artist = this._band.members[i].name;
         const picture = document.createElement('IMG');
-        picture.src = `./assets/img/artists/${this._band.members[i].picture}`;
+        picture.src = `${this._baseUrl}${this._band.members[i].picture.image.formats.medium.url}`;
         const label = document.createElement('P');
         label.innerHTML = `
-          ${this._band.members[i].fullName}
-          <span>${(this._band.members[i].pictureCredit !== '') ? '© ' + this._band.members[i].pictureCredit : ''}</span>
+          ${this._band.members[i].name}
+          <span>${(this._band.members[i].picture.credit !== null) ? '© ' + this._band.members[i].picture.credit : ''}</span>
           <span class="learn-more">${this._nls.learnMore}</span>
         `;
         container.addEventListener('click', this._artistModal.bind(this, this._band.members[i]));
@@ -231,7 +354,6 @@ class BW {
       document.querySelector('#releases').parentNode.removeChild(document.querySelector('#releases'));
       document.querySelector('#listen-link').parentNode.removeChild(document.querySelector('#listen-link'));
     }
-
     // Iterate through past band members if any
     if (this._band.pastMembers.length > 0) {
       const container = document.createElement('DIV');
@@ -245,21 +367,21 @@ class BW {
       container.appendChild(label);
       document.getElementById('artists').appendChild(container);
     }
-
+    // Band media
     if (this._band.medias.length > 0) {
       // Iterate through band's medias
       for (let i = 0; i < this._band.medias.length; ++i) {
         let container = null;
         if (this._band.medias[i].type === 'iframe') {
           container = document.createElement('IFRAME');
-          container.title = this._band.medias[i].title;
+          container.title = this._band.medias[i].name;
           container.src = this._band.medias[i].link;
           container.setAttribute('sandbox', 'allow-same-origin allow-scripts allow-popups');
           container.setAttribute('frameborder', '0');
           container.setAttribute('allowfullscreen', '1');
         } else if (this._band.medias[i].type === 'image') {
           container = document.createElement('IMG');
-          container.src = this._band.medias[i].link;
+          container.src = `${this._baseUrl}${this._band.medias[i].image.image.formats.medium.url}`;
         }
         document.getElementById('medias').appendChild(container);
       }
@@ -293,22 +415,22 @@ class BW {
   }
 
 
-  _buildEventsPage() {
-    if (DEBUG === true) { console.log(`6. Init website with the artist event page`); }
-
+  __buildEventsPage() {
+    if (DEBUG === true) { console.log(`${APP_NAME} v${APP_VERSION}, BW.__buildEventsPage() called`); }
     // In case no event, redirect to index
     if (this._band.events.length === 0) {
       window.location = '/';
     }
-
     // Page specific nls
     document.querySelector('#upcoming-section').innerHTML = this._nls.events;
     document.querySelector('#past-section').innerHTML = this._nls.pastEvents;
-
+    // Parsing current date
     let now = new Date();
     now = now.toISOString().split('T')[0];
+    // Store which events are past and beyond today
     let upcoming = 0;
     let past = 0;
+    // Parse and build each event in the proper section
     for (let i = this._band.events.length - 1; i >= 0; --i) {
       let target;
       if (this._band.events[i].date >= now) {
@@ -321,11 +443,11 @@ class BW {
 
       const container = document.createElement('DIV');
       const picture = document.createElement('IMG');
-      picture.src = `./assets/img/events/${this._band.events[i].picture}`;
+      picture.src = `${this._baseUrl}${this._band.events[i].picture.image.formats.medium.url}`;
       const label = document.createElement('P');
       label.innerHTML = `
         <br>
-        <h2>${this._band.events[i].title}</h2>
+        <h2>${this._band.events[i].name}</h2>
         <span><i>${this.formatDate(this._band.events[i].date, this._lang)} – ${this._band.events[i].place}</i></span>
         <br><br>
         <span style="text-align:justify;text-indent:var(--spacing)">${this.applyLangOnAsset(this._band.events[i].description)}</span>
@@ -345,7 +467,6 @@ class BW {
       document.querySelector('#past-section').parentNode.removeChild(document.querySelector('#past-section'));
       document.querySelector('#past-events').parentNode.removeChild(document.querySelector('#past-events'));
     }
-
     // Now build page scroll
     this._mainScroll = new window.ScrollBar({
       target: document.getElementById('content-wrapper'),
@@ -367,20 +488,17 @@ class BW {
   }
 
 
-  _buildListenPage() {
-    if (DEBUG === true) { console.log(`6. Init website with the artist listen page`); }
-
+  __buildListenPage() {
+    if (DEBUG === true) { console.log(`${APP_NAME} v${APP_VERSION}, BW.__buildListenPage() called`); }
     // In case no releases, redirect to index
     if (this._band.releases.length === 0) {
       window.location = '/';
     }
-
     // Page specific nls
     document.querySelector('#release-from').innerHTML = this._nls.from;
     document.querySelector('#listen-online').innerHTML = this._nls.listenOnline;
     document.querySelector('#see-more-links').innerHTML = this._nls.seeMore;
     document.querySelector('#published-on').innerHTML = this._nls.publishedOn;
-
     // Internal useful variables
     const progress = document.getElementById('current-progress');
     const overlay = document.getElementById('modal-overlay');
@@ -400,16 +518,16 @@ class BW {
         day: 'numeric'
       }).format(new Date(release.date));
       // Update blurred backgrounds
-      document.getElementById('release-background').style.backgroundImage = `url('assets/img/releases/${release.cover}')`;
-      document.getElementById('release-background-bottom').style.backgroundImage = `url('assets/img/releases/${release.cover}')`;
+      document.getElementById('release-background').style.backgroundImage = `url('${this._baseUrl}${release.cover.image.formats.medium.url}')`;
+      document.getElementById('release-background-bottom').style.backgroundImage = `url('${this._baseUrl}${release.cover.image.formats.medium.url}')`;
       // Update release primitive information
-      document.getElementById('release-cover').src = `assets/img/releases/${release.cover}`;
+      document.getElementById('release-cover').src = `${this._baseUrl}${release.cover.image.formats.medium.url}`;
       document.getElementById('release-duration').innerHTML = release.duration;
-      document.getElementById('release-title').innerHTML = release.title;
+      document.getElementById('release-title').innerHTML = release.name;
       document.getElementById('release-artist').innerHTML = release.artist;
       document.getElementById('release-date').innerHTML = date;
       document.getElementById('label-link').innerHTML = release.label;
-      document.getElementById('label-link').href = release.labelLink;
+      document.getElementById('label-link').href = release.labelUrl;
       // Update view links according to the selected release
       for (let i = 0; i < release.links.length; ++i) {
         if (release.links[i].url === '') { // Link type has no url and should be disabled
@@ -420,7 +538,7 @@ class BW {
         }
       }
       // Create tracks and append them to the concerned DOM
-      document.getElementById('release-tracklist').innerHTML = this._buildTrackCredits(release.tracks);
+      document.getElementById('release-tracklist').innerHTML = this.__buildTrackCredits(release.tracks);
       // Update justify content if scroll exists
       if (document.getElementById('release-tracklist').scrollHeight > document.getElementById('release-tracklist').clientHeight) {
         document.getElementById('release-tracklist').style.display = 'inherit';
@@ -437,7 +555,7 @@ class BW {
           });
         }, 100);
       }
-      audio = new Audio(`assets/audio/${release.audio}`);
+      audio = new Audio(`${this._baseUrl}${release.audio.url}`);
       handlePlayback(audio);
       // Update pager selected item
       if (this._band.releases.length < 35 && this._band.releases.length !== 1) {
@@ -483,7 +601,6 @@ class BW {
         }
       });
     };
-    
     // Previous and next release event handling if more than one release
     if (this._band.releases.length === 1) {
       document.getElementById('release-previous').style.display = 'none';
@@ -555,14 +672,12 @@ class BW {
   }
 
 
-  _buildTreePage() {
-    if (DEBUG === true) { console.log(`6. Init website with the artist link tree`); }
-
+  __buildTreePage() {
+    if (DEBUG === true) { console.log(`${APP_NAME} v${APP_VERSION}, BW.__buildTreePage() called`); }
     // In case no links, redirect to index
     if (this._band.links.length === 0) {
       window.location = '/';
     }
-
     // Iterate over link to create link content
     for (let i = 0; i < this._band.links.length; ++i) {
       document.querySelector('#link-container').innerHTML += `
@@ -592,7 +707,13 @@ class BW {
   }
 
 
-  _events() {
+  _listenEvents() {
+    // Set listener to reload the page with the new language
+    const select = document.getElementById('lang-select');
+    select.addEventListener('change', e => {
+      localStorage.setItem('website-lang', e.target.value);
+      window.location.reload();
+    });
     // Blur modal event
     document.getElementById('modal-overlay').addEventListener('click', this._closeModal.bind(this));
   }
@@ -621,10 +742,10 @@ class BW {
       overlay.style.display = 'flex';
       data.text().then(htmlString => {
         const container = document.createRange().createContextualFragment(htmlString);
-        container.querySelector('#artist-name').innerHTML = artist.fullName;
-        container.querySelector('#artist-picture').src = `./assets/img/artists/${artist.picture}`;
+        container.querySelector('#artist-name').innerHTML = artist.name;
+        container.querySelector('#artist-picture').src = `${this._baseUrl}${artist.picture.image.formats.medium.url}`;
         for (let i = 0; i < artist.roles.length; ++i) {
-          container.querySelector('#artist-roles').innerHTML += this._nls.roles[artist.roles[i]];
+          container.querySelector('#artist-roles').innerHTML += this._nls.roles[artist.roles[i].role];
           if (i + 1 < artist.roles.length) {
             container.querySelector('#artist-roles').innerHTML += ', ';
           }
@@ -657,16 +778,16 @@ class BW {
           member.classList.add('past-member');
           let roles = '';
           for (let j = 0; j < pastMembers[i].roles.length; ++j) {
-            roles += this._nls.roles[pastMembers[i].roles[j]];
+            roles += this._nls.roles[pastMembers[i].roles[j].role];
             if (j + 1 < pastMembers[i].roles.length) {
               roles += ', ';
             }
           }
           roles += ` ${this._nls.from} ${pastMembers[i].range.split('-')[0]} ${this._nls.to} ${pastMembers[i].range.split('-')[1]}`;
           member.innerHTML = `
-          <div><img src="./assets/img/artists/${pastMembers[i].picture}"><i>© ${pastMembers[i].pictureCredit}</i></div>
+          <div><img src="${this._baseUrl}${pastMembers[i].picture.image.formats.medium.url}"><i>© ${pastMembers[i].picture.credit}</i></div>
           <div class="past-member-infos">
-            <span><h3>${pastMembers[i].fullName}</h3> – <i>${roles}</i></span>
+            <span><h3>${pastMembers[i].name}</h3> – <i>${roles}</i></span>
             <p>${this.applyLangOnAsset(pastMembers[i].bio)}</p>
           </div>
           `;
@@ -734,10 +855,10 @@ class BW {
   // Utils for listen page
 
 
-  _buildTrackCredits(tracks) {
+  __buildTrackCredits(tracks) {
     let dom = '';
     for (let i = 0; i < tracks.length; ++i) {
-      dom += `<h3>${i + 1}. ${tracks[i].title} – ${tracks[i].duration}</h3><p>`;
+      dom += `<h3>${i + 1}. ${tracks[i].name} – ${tracks[i].duration}</h3><p>`;
       if (tracks[i].composer !== '') { // Add composer if any
         dom += `<i>${this._nls.composer}</i> : ${tracks[i].composer}<br>`;
       }
@@ -754,8 +875,10 @@ class BW {
 
 
   applyLangOnAsset(asset) {
-    if (asset[this._lang]) {
+    if (asset[this._lang]) { // Fallback format
       return asset[this._lang];
+    } else if (typeof asset === 'string') { // From API, receiving already translated string
+      return window.marked.parse(asset);
     } else {
       const keys = Object.keys(asset);
       return asset[keys[0]];
